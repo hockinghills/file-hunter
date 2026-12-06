@@ -14,3 +14,11 @@ release.sh
 package.sh
 deploy.sh
 
+# local runtime state (never commit)
+data/
+.empryo/
+.myco/
+testdata/
+file_hunter.db-wal
+scripts/_tmp_fh_exercise.py
+

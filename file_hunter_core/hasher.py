@@ -32,6 +32,45 @@ def hash_fast_only_sync(path: str) -> str:
     return xx.hexdigest()
 
 
+def hash_partial_and_fast_sync(path: str) -> tuple[str, str]:
+    """xxHash64 of first 64KB + last 64KB, plus the full-file xxHash64.
+
+    One pass returns both the partial hash (quick change detector) and
+    the fast hash (whole-file xxHash64) so callers avoid a second read.
+    """
+    xx = xxhash.xxh64()
+    partial = xxhash.xxh64()
+    file_size = os.path.getsize(path)
+    with open(path, "rb") as f:
+        if file_size <= PARTIAL_SIZE * 2:
+            while chunk := f.read(CHUNK_SIZE):
+                xx.update(chunk)
+                partial.update(chunk)
+        else:
+            # First 64KB
+            read = 0
+            while read < PARTIAL_SIZE:
+                chunk = f.read(min(CHUNK_SIZE, PARTIAL_SIZE - read))
+                if not chunk:
+                    break
+                xx.update(chunk)
+                partial.update(chunk)
+                read += len(chunk)
+            # Middle
+            remaining = file_size - PARTIAL_SIZE * 2
+            while remaining > 0:
+                chunk = f.read(min(CHUNK_SIZE, remaining))
+                if not chunk:
+                    break
+                xx.update(chunk)
+                remaining -= len(chunk)
+            # Last 64KB
+            while chunk := f.read(CHUNK_SIZE):
+                xx.update(chunk)
+                partial.update(chunk)
+    return partial.hexdigest(), xx.hexdigest()
+
+
 def hash_file_partial_sync(path: str) -> str:
     """xxHash64 of first 64KB + last 64KB. For files <= 128KB, reads everything."""
     xx = xxhash.xxh64()

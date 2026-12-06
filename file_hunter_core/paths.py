@@ -12,7 +12,31 @@ filename that leaves the process. Keep the raw path for actual file
 operations (open, stat, hash).
 """
 
+import logging
 import os
+from datetime import datetime, timezone
+
+# Sentinel timestamps for filesystem mtimes that are out of range for
+# SQLite/datetime (pre-1970 epoch negatives, huge values from corrupt
+# clocks). Everything downstream stores and sorts strings, so a stable
+# floor value keeps those files visible without crashing a scan.
+TIMESTAMP_MIN = datetime.min.replace(tzinfo=timezone.utc)
+TIMESTAMP_INVALID = "0001-01-01T00:00:00+00:00"
+
+
+def safe_timestamp(value, label: str = "") -> str:
+    """Return an ISO-8601 UTC string for a filesystem timestamp.
+
+    Values outside datetime's representable range clamp to
+    TIMESTAMP_INVALID instead of raising OverflowError/OSError.
+    """
+    try:
+        return datetime.fromtimestamp(value, tz=timezone.utc).isoformat()
+    except (OverflowError, OSError, ValueError):
+        if label:
+            logger = logging.getLogger("file_hunter_core")
+            logger.warning("safe_timestamp: invalid mtime %r for %s", value, label)
+        return TIMESTAMP_INVALID
 
 
 def safe_str(s: str) -> str:
